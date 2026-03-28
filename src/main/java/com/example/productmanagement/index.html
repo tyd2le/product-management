@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Product System</title>
+</head>
+<body>
+
+<h2>🔐 Логин</h2>
+<input id="username" placeholder="username">
+<input id="password" placeholder="password" type="password">
+<button onclick="login()">Войти</button>
+
+<p id="userInfo"></p>
+
+<hr>
+
+<h2>📝 Регистрация</h2>
+<input id="regUsername" placeholder="username">
+<input id="regPassword" placeholder="password" type="password">
+<button onclick="register()">Зарегистрироваться</button>
+
+<hr>
+
+<h2>📦 Товары</h2>
+<button onclick="loadProducts()">Загрузить товары</button>
+<ul id="products"></ul>
+
+<hr>
+
+<h2>🛒 Корзина</h2>
+<ul id="cartList"></ul>
+<button onclick="checkout()">Оплатить всё</button>
+
+<hr>
+
+<h2>🧾 История заказов</h2>
+<button onclick="loadOrders()">Показать заказы</button>
+<ul id="orders"></ul>
+
+<script>
+let currentUserId = null; // устанавливается при логине
+
+function login() {
+    const username = document.getElementById("username").value;
+    const password = document.getElementById("password").value;
+
+    fetch("http://localhost:8080/auth/login", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({username, password})
+    })
+    .then(res => res.json())
+    .then(data => {
+        currentUserId = data.id;  // вот тут
+        alert(`Ты: ${data.username} (${data.role})`);
+    })
+    .catch(err => console.error(err));
+}
+
+function register() {
+    const username = document.getElementById("regUsername").value;
+    const password = document.getElementById("regPassword").value;
+
+    fetch("http://localhost:8080/auth/register", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({username, password})
+    })
+    .then(res => res.json())
+    .then(data => {
+        alert(`Зарегистрирован: ${data.username}`);
+    })
+    .catch(err => console.error(err));
+}
+
+function loadProducts() {
+    if (!currentUserId) {
+        alert("Сначала войди");
+        return;
+    }
+
+    fetch(`http://localhost:8080/products/by-user?userId=${currentUserId}`)
+        .then(res => res.json())
+        .then(data => {
+            let productsDiv = document.getElementById("products");
+            productsDiv.innerHTML = "";
+
+            data.forEach(p => {
+                // выводим название, цену, количество и кнопку купить
+                productsDiv.innerHTML += `
+                    <li>
+                        ${p.name} | $${p.price} | qty: ${p.quantity} 
+                        <button onclick="buy(${p.id})">Купить</button>
+                    </li>
+                `;
+            });
+        })
+        .catch(err => console.error(err));
+}
+
+function loadOrders() {
+    if (!currentUserId) {
+        alert("Сначала войди");
+        return;
+    }
+
+    fetch(`http://localhost:8080/products/orders?userId=${currentUserId}`)
+        .then(res => res.json())
+        .then(orders => {
+            let list = document.getElementById("orders");
+            list.innerHTML = "";
+
+            orders.forEach(o => {
+                let li = document.createElement("li");
+
+                let items = o.items.map(i => i.productName + " x" + i.quantity).join(", "); // если используешь DTO
+                li.innerHTML = `Заказ #${o.id} (${o.createdAt})<br>${items}`;
+
+                list.appendChild(li);
+            });
+        })
+        .catch(err => console.error(err));
+}
+
+let cart = [];
+
+function addToCart(productId) {
+    cart.push(productId);
+    alert("Товар добавлен в корзину!");
+}
+
+function checkout() {
+    if (!currentUserId || cart.length === 0) {
+        alert("Сначала войди или добавь товары в корзину");
+        return;
+    }
+
+    cart.forEach(productId => {
+        buy(productId); // buy уже уменьшает количество и обновляет историю
+    });
+
+    cart = []; // очищаем корзину
+    alert("Все товары куплены!");
+}
+
+function buy(productId) {
+    fetch(`http://localhost:8080/products/buy?userId=${currentUserId}&productId=${productId}&amount=1`, {
+        method: "POST"
+    })
+    .then(() => {
+        alert("Куплено!");
+        loadProducts();   // обновляем количество товаров
+        loadOrders();     // обновляем историю заказов
+    })
+    .catch(err => console.error(err));
+}
+
+</script>
+
+</body>
+</html>
